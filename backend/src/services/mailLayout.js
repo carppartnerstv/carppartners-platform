@@ -73,8 +73,9 @@ function bodyParagraph(text) {
 
 /**
  * @param {object} p
- * @param {string} p.eyebrow        Etiqueta corta sobre el título (p. ej. "Bienvenido a bordo")
- * @param {string} p.heading        Título principal (h1)
+ * @param {string} [p.eyebrow]      Etiqueta corta sobre el título (p. ej. "Bienvenido a bordo"), opcional
+ * @param {string} [p.heading]      Título principal (h1), opcional — `composeEmail` lo omite porque el
+ *                                   propio admin ya escribe su saludo como primera línea del cuerpo
  * @param {string} p.bodyText1      Primer párrafo de cuerpo
  * @param {string} [p.bodyText2]    Segundo párrafo, opcional
  * @param {string} [p.bodyText3]    Tercer párrafo, opcional (justo antes del botón)
@@ -162,7 +163,7 @@ export function renderEmailLayout(p) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(p.heading)}</title>
+<title>${escapeHtml(p.heading || 'Carp Partners TV')}</title>
 </head>
 <body style="margin:0;padding:0;background:${OUTER_BG};font-family:${FONT_BODY}">
   ${p.previewText ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(p.previewText)}</div>` : ''}
@@ -176,8 +177,8 @@ export function renderEmailLayout(p) {
       ${heroBlock}
       <tr>
         <td style="padding:44px 44px 8px;text-align:center">
-          <div style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;background:rgba(104,20,11,0.18);color:${BRAND_BRIGHT};font-family:${FONT_BODY};font-size:11.5px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:22px">${escapeHtml(p.eyebrow)}</div>
-          <h1 style="font-family:${FONT_HEADING};font-weight:800;font-size:26px;line-height:1.25;letter-spacing:-0.01em;color:#ffffff;margin:0 0 16px">${escapeHtml(p.heading)}</h1>
+          ${p.eyebrow ? `<div style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;background:rgba(104,20,11,0.18);color:${BRAND_BRIGHT};font-family:${FONT_BODY};font-size:11.5px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;margin-bottom:22px">${escapeHtml(p.eyebrow)}</div>` : ''}
+          ${p.heading ? `<h1 style="font-family:${FONT_HEADING};font-weight:800;font-size:26px;line-height:1.25;letter-spacing:-0.01em;color:#ffffff;margin:0 0 16px">${escapeHtml(p.heading)}</h1>` : ''}
           <p style="font-family:${FONT_BODY};font-size:15px;line-height:1.7;color:${TEXT_BODY};margin:0;text-align:left">${bodyParagraph(p.bodyText1)}</p>${bodyText2Block}${bodyText3Block}
         </td>
       </tr>

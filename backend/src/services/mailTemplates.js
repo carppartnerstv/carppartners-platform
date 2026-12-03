@@ -270,10 +270,12 @@ export function inboxReplyEmail({ originalSubject, replyText, quoteText }) {
 // respuesta a nada existente) — misma identidad visual que inboxReplyEmail,
 // sin bloque de cita porque no hay mensaje original que citar.
 export function composeEmail({ subject, bodyText }) {
+  // Sin eyebrow ni heading: el propio admin escribe su saludo como primera
+  // línea del cuerpo (a diferencia del resto de plantillas, redactadas por
+  // nosotros), así que el "Hola" fijo del layout quedaba duplicado — pedido
+  // explícito, quitarlo aquí.
   const html = renderEmailLayout({
     previewText: subject,
-    eyebrow: 'Carp Partners TV',
-    heading: 'Hola',
     bodyText1: bodyText,
     signOffLine1: 'Un saludo,',
     signOffLine2: 'El equipo de Carp Partners TV',
