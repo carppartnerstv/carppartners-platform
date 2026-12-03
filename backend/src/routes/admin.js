@@ -25,7 +25,7 @@ import { asyncHandler, badRequest, notFound, HttpError } from '../utils/errors.j
 import { stripe } from '../services/stripe.js';
 import { getVideoMetadata } from '../services/vimeo.js';
 import { sendMail } from '../services/mail.js';
-import { setPasswordEmail, completeSignupReminderEmail, contactReplyEmail, inboxReplyEmail } from '../services/mailTemplates.js';
+import { setPasswordEmail, completeSignupReminderEmail, contactReplyEmail, inboxReplyEmail, composeEmail } from '../services/mailTemplates.js';
 import { config } from '../config/index.js';
 import sanitizeHtml from 'sanitize-html';
 import { UAParser } from 'ua-parser-js';
@@ -2575,11 +2575,38 @@ adminRouter.post(
       references: original.messageId ?? undefined,
     });
     if (!result.sent) throw new HttpError(502, 'No se pudo enviar la respuesta', 'SEND_FAILED');
+    await imap.appendToSent(result.raw);
 
     // Se marca como leído/respondido (solo \Seen, IMAP estándar — no hay
     // flag universal de "respondido" que todos los clientes respeten igual,
     // \Answered si lo soporta el servidor).
     await imap.setMessageSeen({ folder, uid: req.params.uid, seen: true }).catch(() => {});
     res.json({ ok: true });
+  }),
+);
+
+const mailComposeSchema = z.object({
+  to: z.string().trim().email(),
+  subject: z.string().trim().min(1).max(300),
+  text: z.string().trim().min(1).max(10_000),
+});
+
+// POST /admin/mail/compose — correo nuevo (no una respuesta a nada
+// existente), redactado desde la pestaña "Correo" del panel.
+adminRouter.post(
+  '/mail/compose',
+  asyncHandler(async (req, res) => {
+    const parsed = mailComposeSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest('Datos inválidos', 'VALIDATION');
+
+    const { subject, html, text } = composeEmail({
+      subject: parsed.data.subject,
+      bodyText: parsed.data.text,
+    });
+    const result = await sendMail({ to: parsed.data.to, subject, html, text });
+    if (!result.sent) throw new HttpError(502, 'No se pudo enviar el correo', 'SEND_FAILED');
+    await imap.appendToSent(result.raw);
+
+    res.status(201).json({ ok: true });
   }),
 );

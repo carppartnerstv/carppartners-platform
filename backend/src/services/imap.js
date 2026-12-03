@@ -175,3 +175,26 @@ export async function setMessageSeen({ folder = 'INBOX', uid, seen }) {
     else await client.messageFlagsRemove(String(uid), ['\\Seen'], { uid: true });
   });
 }
+
+/**
+ * Archiva una copia de un correo ya enviado (respuesta o redactado desde
+ * cero) en la carpeta "Enviados" del buzón real — SMTP no deja copia por sí
+ * solo, así que sin esto un correo saliente desaparecería del buzón en
+ * cuanto se envía. Busca la carpeta por `specialUse: '\Sent'` (estándar
+ * IMAP) y si el servidor no la anuncia así, prueba nombres habituales.
+ * Best-effort: el correo YA ha salido por SMTP cuando se llama a esto, así
+ * que un fallo aquí solo se loguea, nunca se propaga.
+ */
+export async function appendToSent(rawMessage) {
+  if (!rawMessage || !isImapConfigured()) return;
+  try {
+    await withImapClient(async (client) => {
+      const list = await client.list();
+      const sent = list.find((f) => f.specialUse === '\\Sent')
+        ?? list.find((f) => /^(inbox[./])?(sent|enviados|sent items|elementos enviados)$/i.test(f.name));
+      await client.append(sent ? sent.path : 'Sent', rawMessage, ['\\Seen']);
+    });
+  } catch (err) {
+    console.error('[imap] No se pudo archivar el correo en "Enviados":', err.message);
+  }
+}

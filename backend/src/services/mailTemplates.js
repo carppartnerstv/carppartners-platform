@@ -266,6 +266,25 @@ export function inboxReplyEmail({ originalSubject, replyText, quoteText }) {
   };
 }
 
+// Correo nuevo redactado desde cero en la pestaña "Correo" del panel (no una
+// respuesta a nada existente) — misma identidad visual que inboxReplyEmail,
+// sin bloque de cita porque no hay mensaje original que citar.
+export function composeEmail({ subject, bodyText }) {
+  const html = renderEmailLayout({
+    previewText: subject,
+    eyebrow: 'Carp Partners TV',
+    heading: 'Hola',
+    bodyText1: bodyText,
+    signOffLine1: 'Un saludo,',
+    signOffLine2: 'El equipo de Carp Partners TV',
+  });
+  return {
+    subject,
+    html,
+    text: `Hola,\n\n${bodyText}\n\nUn saludo,\nEl equipo de Carp Partners TV`,
+  };
+}
+
 export function emailVerificationEmail({ name, verifyUrl }) {
   const greeting = greetingLine(name);
   const html = renderEmailLayout({

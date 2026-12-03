@@ -759,6 +759,10 @@ export class ApiClient {
     return this.request('POST', `/admin/mail/messages/${uid}/reply`, { query: { folder }, body: { text } });
   }
 
+  async composeAdminMail(params: { to: string; subject: string; text: string }): Promise<{ ok: boolean }> {
+    return this.request('POST', '/admin/mail/compose', { body: params });
+  }
+
   async getVimeoMetadata(vimeoId: string): Promise<{
     title: string;
     durationSec: number;

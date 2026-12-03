@@ -136,6 +136,7 @@ cuelga de `/api/*` (Nginx reescribe quitando `/api`). En local es directo a
 | GET | `/admin/mail/messages/:uid?folder` | JWT + admin | `{message}` — cuerpo completo (HTML ya saneado con una lista de etiquetas más permisiva que la del editor de texto enriquecido, pensada para HTML de email real) |
 | PUT | `/admin/mail/messages/:uid/seen?folder` `{seen: boolean}` | JWT + admin | 204 — marca/desmarca `\Seen` en el servidor IMAP |
 | POST | `/admin/mail/messages/:uid/reply?folder` `{text}` | JWT + admin | `{ok}` — responde por el SMTP ya configurado (`inboxReplyEmail`, asunto `Re: <original>`, cabeceras `In-Reply-To`/`References` para que quede enhebrado), cita el cuerpo en texto plano del mensaje original y lo marca como leído de paso |
+| POST | `/admin/mail/compose` `{to,subject,text}` | JWT + admin | `{ok}` 201 — correo nuevo (no una respuesta a nada existente), `composeEmail` (misma identidad visual que `inboxReplyEmail`, sin cita) |
 | GET | `/admin/crew` | JWT + admin | `{crew}` |
 | POST | `/admin/crew` `{name,slug,role?,bio?,avatarUrl?,orderIndex?}` | JWT + admin | `{member}` 201 |
 | PUT | `/admin/crew/:id` | JWT + admin | `{member}` |
@@ -488,6 +489,25 @@ manualmente desde `/admin/series` cuando el usuario lo decida, no por script.
   cualquiera, no solo usuarios nuestros) y el asunto seguimos la convención
   estándar `Re: <original>` en vez de uno fijo, para que el cliente de correo
   del destinatario lo enlace bien con el hilo.
+- **Redactar correo nuevo** (`POST /admin/mail/compose`, botón "Redactar" en
+  `/admin/correo`): mismo mecanismo que responder, pero sin mensaje original
+  que citar — plantilla `composeEmail` (`mailTemplates.js`), misma identidad
+  visual que `inboxReplyEmail`. Pensado para iniciar una conversación nueva
+  (o escribir a una dirección que no está en el buzón), no solo para
+  contestar algo que ya ha llegado.
+- **Archivado en "Enviados"** (`services/imap.js: appendToSent`): SMTP no deja
+  copia del correo por sí solo, así que sin esto una respuesta o un correo
+  nuevo desaparecería del buzón en cuanto se enviara. `sendMail`
+  (`services/mail.js`) genera además un snapshot MIME crudo de lo ya enviado
+  con `MailComposer` (el mismo motor interno de nodemailer, importado aparte
+  solo para esto — no cambia el envío real, que sigue yendo por
+  `transporter.sendMail(mailOptions)` igual que siempre) y lo devuelve como
+  `raw` en el resultado; tanto la respuesta como la redacción nueva llaman
+  después a `appendToSent(result.raw)`, que busca la carpeta por
+  `specialUse: '\Sent'` (con nombres habituales como respaldo si el servidor
+  no la anuncia así) y hace `client.append(...)`. Es best-effort: el correo
+  ya ha salido cuando se intenta archivar, así que un fallo aquí solo se
+  loguea, nunca rompe la respuesta al admin.
 
 ## Formulario de contacto y bandeja admin
 

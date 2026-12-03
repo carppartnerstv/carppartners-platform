@@ -71,6 +71,12 @@ export default function AdminMailPage() {
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
 
+  const [composing, setComposing] = useState(false);
+  const [composeTo, setComposeTo] = useState('');
+  const [composeSubject, setComposeSubject] = useState('');
+  const [composeText, setComposeText] = useState('');
+  const [sendingCompose, setSendingCompose] = useState(false);
+
   useEffect(() => {
     apiClient.getAdminMailStatus()
       .then((r) => setConfigured(r.configured))
@@ -103,6 +109,7 @@ export default function AdminMailPage() {
   }, [configured, loadMessages]);
 
   const openMessage = async (m: AdminMailMessageSummary) => {
+    setComposing(false);
     setSelectedUid(m.uid);
     setDetail(null);
     setDetailError('');
@@ -136,6 +143,34 @@ export default function AdminMailPage() {
     }
   };
 
+  const openCompose = () => {
+    setComposing(true);
+    setComposeTo('');
+    setComposeSubject('');
+    setComposeText('');
+  };
+
+  const sentFolderPath = folders.find((f) => f.specialUse === '\\Sent')?.path;
+
+  const handleCompose = async () => {
+    if (!composeTo.trim() || !composeSubject.trim() || !composeText.trim() || sendingCompose) return;
+    setSendingCompose(true);
+    try {
+      await apiClient.composeAdminMail({
+        to: composeTo.trim(),
+        subject: composeSubject.trim(),
+        text: composeText.trim(),
+      });
+      toast('success', 'Correo enviado');
+      setComposing(false);
+      if (sentFolderPath && folder === sentFolderPath) loadMessages();
+    } catch (e) {
+      toast('error', e instanceof ApiError ? e.message : 'No se pudo enviar el correo');
+    } finally {
+      setSendingCompose(false);
+    }
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(0);
@@ -159,9 +194,12 @@ export default function AdminMailPage() {
 
   return (
     <div className="p-6 h-full flex flex-col">
-      <div className="mb-4">
-        <h1 className="font-display text-[22px] font-bold text-admin-text">Correo</h1>
-        <p className="text-admin-text-secondary text-sm mt-0.5">Buzón real, en vivo — sin pasar por un cliente de correo aparte</p>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[22px] font-bold text-admin-text">Correo</h1>
+          <p className="text-admin-text-secondary text-sm mt-0.5">Buzón real, en vivo — sin pasar por un cliente de correo aparte</p>
+        </div>
+        <Button theme="light" variant="primary" size="md" onClick={openCompose}>Redactar</Button>
       </div>
 
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-4">
@@ -233,7 +271,51 @@ export default function AdminMailPage() {
 
         {/* ─── Detalle ─── */}
         <div className="rounded-admin-card border border-admin-border bg-admin-surface shadow-admin-card overflow-y-auto p-5">
-          {!selectedUid ? (
+          {composing ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-admin-text font-semibold text-[16px]">Correo nuevo</p>
+                <button
+                  onClick={() => setComposing(false)}
+                  className="text-admin-text-tertiary hover:text-admin-text text-sm"
+                >
+                  Cancelar
+                </button>
+              </div>
+              <input
+                value={composeTo}
+                onChange={(e) => setComposeTo(e.target.value)}
+                placeholder="Para (email)"
+                type="email"
+                className="w-full rounded-md border border-admin-input-border bg-admin-bg text-admin-text text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
+              />
+              <input
+                value={composeSubject}
+                onChange={(e) => setComposeSubject(e.target.value)}
+                placeholder="Asunto"
+                className="w-full rounded-md border border-admin-input-border bg-admin-bg text-admin-text text-sm px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
+              />
+              <textarea
+                value={composeText}
+                onChange={(e) => setComposeText(e.target.value)}
+                rows={12}
+                placeholder="Escribe el mensaje…"
+                className="w-full rounded-md border border-admin-input-border bg-admin-bg text-admin-text text-sm p-3 resize-y focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
+              />
+              <div className="flex justify-end">
+                <Button
+                  theme="light"
+                  variant="primary"
+                  size="md"
+                  loading={sendingCompose}
+                  disabled={!composeTo.trim() || !composeSubject.trim() || !composeText.trim()}
+                  onClick={handleCompose}
+                >
+                  Enviar correo
+                </Button>
+              </div>
+            </div>
+          ) : !selectedUid ? (
             <p className="text-admin-text-tertiary text-sm text-center py-10">Selecciona un mensaje de la lista.</p>
           ) : loadingDetail ? (
             <p className="text-admin-text-tertiary text-sm text-center py-10">Cargando…</p>

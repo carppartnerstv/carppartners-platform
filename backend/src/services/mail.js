@@ -5,6 +5,12 @@
 // etc.) — todo error se loguea y se traga aquí.
 // =====================================================================
 import nodemailer from 'nodemailer';
+// Submódulo interno de nodemailer (el mismo que usa transporter.sendMail por
+// dentro) — lo usamos aparte solo para quedarnos con el MIME crudo de lo
+// enviado y poder archivarlo en "Enviados" por IMAP (ver services/imap.js:
+// appendToSent). No cambia nada del envío real, que sigue yendo por
+// transporter.sendMail(mailOptions) como siempre.
+import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { config } from '../config/index.js';
 
 const hasSmtpConfig = !!(config.mail.smtpHost && config.mail.smtpUser && config.mail.smtpPass);
@@ -45,6 +51,15 @@ export async function verifyMailConnection() {
   }
 }
 
+function buildRawMessage(mailOptions) {
+  return new Promise((resolve, reject) => {
+    new MailComposer(mailOptions).compile().build((err, message) => {
+      if (err) reject(err);
+      else resolve(message);
+    });
+  });
+}
+
 /**
  * Envía un email. Nunca lanza — si falla (o si SMTP no está configurado),
  * loguea y devuelve { sent: false } para que el flujo que lo llama pueda
@@ -56,15 +71,26 @@ export async function sendMail({ to, subject, html, text, inReplyTo, references 
     console.warn(`[mail] SMTP no configurado; se omite envío a ${to} ("${subject}")`);
     return { sent: false };
   }
+  const mailOptions = { from: config.mail.from, to, subject, html, text, inReplyTo, references };
   try {
     // inReplyTo/references: solo los usa la respuesta manual desde la
     // pestaña "Correo" del panel — así el cliente de correo del
     // destinatario la enlaza con el hilo original en vez de verla como un
     // mensaje suelto. nodemailer los soporta de forma nativa.
-    await transporter.sendMail({ from: config.mail.from, to, subject, html, text, inReplyTo, references });
-    return { sent: true };
+    await transporter.sendMail(mailOptions);
   } catch (err) {
     console.error(`[mail] Error enviando a ${to} ("${subject}"):`, err.message);
     return { sent: false };
   }
+  // Snapshot del MIME ya enviado, solo para que el llamador (reply/compose
+  // de la pestaña "Correo") pueda archivarlo en "Enviados" por IMAP — si
+  // esto falla, el envío ya ha salido de todas formas, así que no debe
+  // tumbar la respuesta al cliente.
+  let raw = null;
+  try {
+    raw = await buildRawMessage(mailOptions);
+  } catch (err) {
+    console.error(`[mail] No se pudo generar la copia para archivar ("${subject}"):`, err.message);
+  }
+  return { sent: true, raw };
 }
