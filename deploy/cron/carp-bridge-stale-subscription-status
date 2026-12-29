@@ -1,0 +1,26 @@
+# /etc/cron.d/carp-bridge-stale-subscription-status
+#
+# scripts/bridge-stale-subscription-status.js: compara el `status` de cada
+# suscripción vigente (period_end NULL o futuro) contra el estado real en
+# Stripe, y corrige las que se hayan desincronizado reutilizando
+# upsertSubscriptionFromStripe (la misma función que usa el webhook) — pasa
+# cuando un evento de actualización no llega o falla (caso real: un
+# suscriptor pagó y Stripe activó su suscripción, pero se quedó en
+# 'incomplete' en nuestra BD, bloqueándole el acceso en silencio).
+#
+# A diferencia de los otros bridges de este bloque (carp-bridge-schedule-subs,
+# que solo corren los lunes), este corre A DIARIO — un cliente bloqueado sin
+# saberlo es peor cuanto más tarde se detecte. A las 4:30 UTC, 10 min después
+# del último de los de los lunes, para no pisarse llamando a la API de Stripe
+# a la vez cuando coincide ese día. Log en
+# /var/log/carp/bridge-stale-subscription-status.log — conviene revisarlo de
+# vez en cuando por si empieza a fallar algo.
+#
+# Instalación (no se aplica solo — copiar a /etc/cron.d/ tras cada cambio):
+#   cp deploy/cron/carp-bridge-stale-subscription-status /etc/cron.d/carp-bridge-stale-subscription-status
+#   chmod 644 /etc/cron.d/carp-bridge-stale-subscription-status
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# min hora dia-mes mes dia-semana usuario   comando
+30   4    *        *   *           root     cd /var/www/carp-partners-tv/backend && npm run bridge-stale-subscription-status -- --send >> /var/log/carp/bridge-stale-subscription-status.log 2>&1
