@@ -540,6 +540,10 @@ export class ApiClient {
     return this.request('PUT', `/admin/users/${id}`, { body: { email } });
   }
 
+  async updateAdminUserName(id: string, name: string): Promise<{ user: AdminUserBasic }> {
+    return this.request('PUT', `/admin/users/${id}`, { body: { name } });
+  }
+
   async getAdminPayments(params?: { limit?: number }): Promise<{ payments: Payment[] }> {
     return this.request('GET', '/admin/payments', { query: params });
   }

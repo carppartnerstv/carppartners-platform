@@ -584,6 +584,64 @@ function EditEmailForm({
   );
 }
 
+// Formulario inline para editar el nombre de un suscriptor — igual que el
+// email, pero sin confirmación ni mailcheck (no hay riesgo de perder acceso
+// a la cuenta por un error de tecleo en el nombre).
+function EditNameForm({
+  userId, currentName, onSaved, onCancel,
+}: {
+  userId: string;
+  currentName: string;
+  onSaved: (newName: string) => void;
+  onCancel: () => void;
+}) {
+  const { toast } = useToast();
+  const [name, setName] = useState(currentName);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const trimmed = name.trim();
+    if (!trimmed) { setError('El nombre no puede estar vacío.'); return; }
+    setSaving(true);
+    try {
+      await apiClient.updateAdminUserName(userId, trimmed);
+      toast('success', `Nombre actualizado a "${trimmed}"`);
+      onSaved(trimmed);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo actualizar el nombre');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-2.5 bg-admin-bg border border-admin-border rounded-lg p-3.5">
+      <div>
+        <label className="block text-[11px] font-semibold text-admin-text-muted uppercase tracking-wide mb-1">Nombre</label>
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+          className="w-full px-2.5 py-1.5 rounded border border-admin-input-border text-sm text-admin-text bg-white focus:outline-none focus:ring-2 focus:ring-brand-bright/25"
+        />
+      </div>
+      {error && <p className="text-[#c0392b] text-xs">{error}</p>}
+      <div className="flex items-center gap-2 pt-0.5">
+        <Button theme="light" variant="primary" size="sm" type="submit" disabled={saving}>
+          {saving ? 'Guardando…' : 'Guardar'}
+        </Button>
+        <Button theme="light" variant="secondary" size="sm" type="button" onClick={onCancel} disabled={saving}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 // Popup lateral con el historial completo de un suscriptor concreto: TODAS
 // sus filas de subscriptions (no solo la vigente, a diferencia de la tabla
 // principal), sus cargos reales de Stripe, y su último inicio de sesión —
@@ -655,10 +713,11 @@ function SubscriberDetailModal({ userId, onClose, onUpdated }: { userId: string 
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
   const [editingEmail, setEditingEmail] = useState(false);
+  const [editingName, setEditingName] = useState(false);
 
   useEffect(() => {
     if (!userId) { setDetail(null); return; }
-    setDetail(null); setLoading(true); setError(''); setEditingEmail(false);
+    setDetail(null); setLoading(true); setError(''); setEditingEmail(false); setEditingName(false);
     apiClient.getAdminUserDetail(userId)
       .then(setDetail)
       .catch((e) => setError(e instanceof ApiError ? e.message : 'No se pudo cargar el detalle'))
@@ -673,7 +732,16 @@ function SubscriberDetailModal({ userId, onClose, onUpdated }: { userId: string 
         <p className="text-[#c0392b] text-sm bg-[#fdecea] border border-[#f7cfc9] rounded px-3 py-2">{error}</p>
       ) : detail ? (
         <div className="space-y-6">
-          <div>
+          <div className="flex items-start gap-3">
+            {detail.user.avatarUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={detail.user.avatarUrl}
+                alt=""
+                className="w-12 h-12 rounded-full object-cover border border-admin-border shrink-0"
+              />
+            )}
+            <div className="min-w-0 flex-1">
             {editingEmail ? (
               <EditEmailForm
                 userId={detail.user.id}
@@ -698,21 +766,47 @@ function SubscriberDetailModal({ userId, onClose, onUpdated }: { userId: string 
                 </button>
               </div>
             )}
-            {detail.user.name && <p className="text-admin-text-muted text-xs mt-0.5">{detail.user.name}</p>}
-            {detail.user.stripeCustomerIds.length > 1 && (
-              <div
-                className="mt-2.5 flex items-start gap-2 px-3 py-2 rounded-md text-xs"
-                style={{ background: '#fdecea', border: '1px solid #f7cfc9', color: '#c0392b' }}
-              >
-                <i className="ti ti-alert-triangle text-[14px] mt-[1px] shrink-0" />
-                <span>
-                  Tiene {detail.user.stripeCustomerIds.length} clientes distintos en Stripe con este email
-                  (WordPress suele crear uno nuevo por alta/ciclo) — el historial de pagos de abajo ya los junta todos,
-                  pero conviene revisarlo si algo no cuadra.
-                </span>
+            {editingName ? (
+              <div className="mt-1.5">
+                <EditNameForm
+                  userId={detail.user.id}
+                  currentName={detail.user.name ?? ''}
+                  onCancel={() => setEditingName(false)}
+                  onSaved={(newName) => {
+                    setDetail({ ...detail, user: { ...detail.user, name: newName } });
+                    setEditingName(false);
+                    onUpdated();
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 mt-0.5">
+                <p className="text-admin-text-muted text-xs">{detail.user.name || 'Sin nombre'}</p>
+                <button
+                  type="button"
+                  onClick={() => setEditingName(true)}
+                  title="Editar nombre"
+                  className="text-admin-text-tertiary hover:text-brand-bright transition-colors"
+                >
+                  <i className="ti ti-pencil text-[13px]" />
+                </button>
               </div>
             )}
+            </div>
           </div>
+          {detail.user.stripeCustomerIds.length > 1 && (
+            <div
+              className="-mt-3 flex items-start gap-2 px-3 py-2 rounded-md text-xs"
+              style={{ background: '#fdecea', border: '1px solid #f7cfc9', color: '#c0392b' }}
+            >
+              <i className="ti ti-alert-triangle text-[14px] mt-[1px] shrink-0" />
+              <span>
+                Tiene {detail.user.stripeCustomerIds.length} clientes distintos en Stripe con este email
+                (WordPress suele crear uno nuevo por alta/ciclo) — el historial de pagos de abajo ya los junta todos,
+                pero conviene revisarlo si algo no cuadra.
+              </span>
+            </div>
+          )}
 
           <div>
             <h3 className="text-admin-text font-semibold text-sm mb-2">Historial de membresía</h3>

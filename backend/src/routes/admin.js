@@ -803,7 +803,7 @@ adminRouter.get(
   '/users/:id/detail',
   asyncHandler(async (req, res) => {
     const user = await queryOne(
-      `SELECT id, email, name, created_at, last_login_at, stripe_customer_id, stripe_created_at
+      `SELECT id, email, name, avatar_url, created_at, last_login_at, stripe_customer_id, stripe_created_at
          FROM users WHERE id = $1`,
       [req.params.id],
     );
@@ -887,6 +887,7 @@ adminRouter.get(
         id: user.id,
         email: user.email,
         name: user.name,
+        avatarUrl: user.avatar_url,
         createdAt: user.created_at,
         lastLoginAt: user.last_login_at,
         stripeCustomerId: user.stripe_customer_id,
@@ -942,36 +943,55 @@ adminRouter.get(
   }),
 );
 
-// PUT /admin/users/:id  { email } — corrige el email de un suscriptor (p.
-// ej. un error de tecleo en el registro que le deja sin recibir el correo
-// de activación). Actualiza también el email en el Customer de Stripe (si
-// tiene stripe_customer_id) para que no se desincronice — el fallback del
-// webhook (upsertSubscriptionFromStripe, re-enlace/creación automática por
-// email) depende de que el email en Stripe y en nuestra BD coincidan; si
-// Stripe falla al actualizar, no bloquea el cambio en nuestra BD, que es
-// lo que de verdad importa para el login — solo se registra el aviso.
-const updateUserEmailSchema = z.object({ email: z.string().email() });
+// PUT /admin/users/:id  { email?, name? } — corrige el email y/o el nombre de
+// un suscriptor (p. ej. un error de tecleo en el registro que le deja sin
+// recibir el correo de activación, o para editar su nombre igual que puede
+// hacerlo él mismo desde Perfil → Editar perfil). Al cambiar el email,
+// actualiza también el Customer de Stripe (si tiene stripe_customer_id) para
+// que no se desincronice — el fallback del webhook (upsertSubscriptionFromStripe,
+// re-enlace/creación automática por email) depende de que el email en Stripe
+// y en nuestra BD coincidan; si Stripe falla al actualizar, no bloquea el
+// cambio en nuestra BD, que es lo que de verdad importa para el login — solo
+// se registra el aviso. El nombre no se toca en Stripe (no se usa para nada
+// allí).
+const updateUserSchema = z
+  .object({
+    email: z.string().email().optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((data) => data.email !== undefined || data.name !== undefined, {
+    message: 'Debes indicar email o nombre',
+  });
 
 adminRouter.put(
   '/users/:id',
   asyncHandler(async (req, res) => {
-    const parsed = updateUserEmailSchema.safeParse(req.body);
-    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Email inválido', 'VALIDATION');
-    const email = parsed.data.email.toLowerCase();
+    const parsed = updateUserSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Datos inválidos', 'VALIDATION');
 
     const target = await queryOne('SELECT id, stripe_customer_id FROM users WHERE id = $1', [req.params.id]);
     if (!target) throw notFound('Usuario no encontrado', 'USER_NOT_FOUND');
 
-    const taken = await queryOne('SELECT id FROM users WHERE email = $1 AND id <> $2', [email, target.id]);
-    if (taken) throw badRequest('Ese email ya está en uso por otro usuario', 'EMAIL_TAKEN');
+    let email;
+    if (parsed.data.email !== undefined) {
+      email = parsed.data.email.toLowerCase();
+      const taken = await queryOne('SELECT id FROM users WHERE email = $1 AND id <> $2', [email, target.id]);
+      if (taken) throw badRequest('Ese email ya está en uso por otro usuario', 'EMAIL_TAKEN');
+    }
+
+    const sets = [];
+    const params = [];
+    if (email !== undefined) { params.push(email); sets.push(`email = $${params.length}`); }
+    if (parsed.data.name !== undefined) { params.push(parsed.data.name); sets.push(`name = $${params.length}`); }
+    params.push(target.id);
 
     const user = await queryOne(
-      `UPDATE users SET email = $1 WHERE id = $2
+      `UPDATE users SET ${sets.join(', ')} WHERE id = $${params.length}
        RETURNING id, email, name, role, avatar_url, stripe_customer_id`,
-      [email, target.id],
+      params,
     );
 
-    if (target.stripe_customer_id) {
+    if (email !== undefined && target.stripe_customer_id) {
       await stripe.customers.update(target.stripe_customer_id, { email }).catch((err) => {
         console.error(`[admin] No se pudo actualizar el email en Stripe (${target.stripe_customer_id}):`, err.message);
       });
