@@ -49,7 +49,18 @@ jobs:
             pm2 reload ecosystem.config.cjs
 
             echo "==> healthcheck"
-            sleep 3
+            # pm2 reload devuelve el control en cuanto arranca el nuevo
+            # proceso, no cuando ya está escuchando — un sleep fijo de 3s a
+            # veces no basta (caso real: deploy #109) y el curl de abajo
+            # falla en falso aunque el reload fuera bien. Reintenta hasta 30s
+            # antes de dar por buena la comprobación final.
+            for i in $(seq 1 10); do
+              if curl -fsS http://127.0.0.1:3001/health > /dev/null 2>&1 && curl -fsS http://127.0.0.1:3000/ > /dev/null 2>&1; then
+                break
+              fi
+              echo "   (todavía no responde, reintentando en 3s... intento $i/10)"
+              sleep 3
+            done
             curl -fsS http://127.0.0.1:3001/health
             curl -fsS http://127.0.0.1:3000/ > /dev/null
-            echo "\nDeploy OK"
+            echo "Deploy OK"
